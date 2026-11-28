@@ -20,6 +20,10 @@ RStudio Desktop を日本語環境で読みやすくするための、非公式 
 
 > This project is unofficial. It is not endorsed by, sponsored by, or affiliated with Posit Software, PBC.
 
+## 普段のRStudio環境を保って日本語表示を試す
+
+Windows向け公式ビルドを利用者のPCで取得・照合し、別の展開先に日本語表示用のJS・CSSを重ねます。既存のRStudioと並べて試せる構成です。上流のUI構造が変わったときは、適用先バージョンと実際の表示を確認してください。
+
 ## 何が変わるか
 
 | 領域 | 追加される補助 |
