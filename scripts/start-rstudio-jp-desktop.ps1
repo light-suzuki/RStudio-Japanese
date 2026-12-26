@@ -19,7 +19,7 @@ if (-not $StateRoot) {
     $StateRoot = Join-Path $Workspace "rstudio-jp-state"
 }
 
-$Root = $AppRoot
+$Root = (Resolve-Path -LiteralPath $AppRoot).ProviderPath
 $Exe = Join-Path $Root "rstudio.exe"
 $LogDir = Join-Path $Workspace "output\rstudio-jp-logs"
 $ConfigHome = Join-Path $StateRoot "config"
@@ -31,12 +31,6 @@ $SourcePrefs = Join-Path $env:APPDATA "RStudio\rstudio-prefs.json"
 $UpdateWorkRoot = Join-Path $Workspace "output\rstudio-jp-update"
 $CheckScript = Join-Path $Workspace "scripts\check-rstudio-jp-upstream.ps1"
 $ApplyOverlayScript = Join-Path $Workspace "scripts\apply-rstudio-jp-overlay.ps1"
-
-function Stop-RStudioJpProcesses {
-    Get-Process -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -like (Join-Path $Root "*") } |
-        Stop-Process -Force
-}
 
 function Expand-RStudioZip([string]$ZipPath, [string]$DestinationPath) {
     New-Item -ItemType Directory -Force -Path $DestinationPath | Out-Null
@@ -58,8 +52,9 @@ function Invoke-RStudioJpAutoUpdate {
         return
     }
 
+    $extract = $null
     try {
-        $status = & $CheckScript
+        $status = & $CheckScript -AppRoot $Root
         if (-not $status.UpdateAvailable) {
             return
         }
@@ -77,10 +72,7 @@ function Invoke-RStudioJpAutoUpdate {
         }
 
         $versionSlug = ($status.LatestVersion -replace '[^0-9A-Za-z._+-]', '_')
-        $extract = Join-Path $UpdateWorkRoot "upstream-$versionSlug"
-        $candidate = Join-Path $UpdateWorkRoot "candidate-rstudio-jp-desktop"
-        if (Test-Path -LiteralPath $extract) { Remove-Item -LiteralPath $extract -Recurse -Force }
-        if (Test-Path -LiteralPath $candidate) { Remove-Item -LiteralPath $candidate -Recurse -Force }
+        $extract = Join-Path $UpdateWorkRoot ("upstream-$versionSlug-" + [guid]::NewGuid().ToString('N'))
 
         New-Item -ItemType Directory -Force -Path $extract | Out-Null
         Expand-RStudioZip $zip $extract
@@ -91,24 +83,24 @@ function Invoke-RStudioJpAutoUpdate {
             throw "Could not find an unpacked RStudio root in $extract"
         }
 
-        & $ApplyOverlayScript -BaseRoot $base -TargetRoot $candidate -Force | Out-Null
-        if (-not (Test-Path -LiteralPath (Join-Path $candidate "rstudio.exe"))) {
-            throw "Updated RStudio JP candidate was not created correctly: $candidate"
+        $prefix = $Root.TrimEnd('\') + '\'
+        if (Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) }) {
+            Write-Warning "RStudio JP is in use. Update postponed."
+            return
         }
-
-        Stop-RStudioJpProcesses
-        $localVersion = if (Test-Path -LiteralPath (Join-Path $Root "resources\app\VERSION")) {
-            (Get-Content -LiteralPath (Join-Path $Root "resources\app\VERSION") -TotalCount 1).Trim()
-        } else {
-            "unknown"
-        }
-        $backup = Join-Path $Workspace ("rstudio-jp-desktop-backup-$localVersion-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
-        Move-Item -LiteralPath $Root -Destination $backup
-        Move-Item -LiteralPath $candidate -Destination $Root
+        & $ApplyOverlayScript -BaseRoot $base -TargetRoot $Root -Force | Out-Null
     } catch {
         $message = "[RStudio JP auto-update] " + $_.Exception.Message
         New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
         Add-Content -LiteralPath (Join-Path $LogDir "auto-update.log") -Value ("{0} {1}" -f (Get-Date -Format o), $message)
+    } finally {
+        try {
+            if ($extract -and (Test-Path -LiteralPath $extract)) {
+                Remove-Item -LiteralPath $extract -Recurse -Force
+            }
+        } catch {
+            Write-Warning "Could not remove temporary update files in $extract. $($_.Exception.Message)"
+        }
     }
 }
 
@@ -165,8 +157,8 @@ try {
     $env:RSTUDIO_CONFIG_HOME = $ConfigHome
     $env:RSTUDIO_DATA_HOME = $DataHome
     Start-Process -FilePath $Exe -WorkingDirectory $Root -ArgumentList @(
-        "--user-data-dir=$ElectronUserData",
-        "--log-dir=$LogDir",
+        ('--user-data-dir="{0}"' -f $ElectronUserData),
+        ('--log-dir="{0}"' -f $LogDir),
         "--log-level=INFO"
     )
 } finally {

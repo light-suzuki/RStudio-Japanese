@@ -86,7 +86,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\apply-rstudio-jp-overlay.ps1 
   -Force
 ```
 
-`-Force` は `rstudio-jp-desktop/` などの既知生成物、または overlay manifest を持つ target だけを削除対象にします。任意のフォルダを無条件に消す用途には使えません。
+`-Force` で既存の環境を更新する場合、リポジトリ内にある `jp-overlay-manifest.json` と `rstudio.exe` を含む展開先を指定します。展開元や overlay 元と重なる場所は指定できません。新しい環境に CSS と JavaScript を組み込めたことを確認してから切り替え、旧環境は展開先と同じ場所に `<展開先名>-backup-<ID>` として残します。更新にはその分の空き容量が必要です。
 
 ## 公開物に含めないもの
 
