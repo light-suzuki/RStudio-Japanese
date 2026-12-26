@@ -25,3 +25,5 @@ jobs:
             }
           }
           if ($failed) { exit 1 }
+      - name: Check overlay installation and update with a synthetic app
+        run: ./tests/overlay.ps1
